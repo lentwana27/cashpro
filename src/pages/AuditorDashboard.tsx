@@ -386,10 +386,25 @@ const BreakdownSection = ({ title, items }: { title: string, items: any }) => {
   );
 };
 function InputSalesModal({ currentUser, reconciliation, rates, onClose, onUpdate }: any) {
+  // Tills on this cash-up and who manned them, so each sales line can show the cashier it belongs to.
+  const tills: any[] = Array.isArray(reconciliation.tillVariances) ? reconciliation.tillVariances.filter((t: any) => t && t.tillName) : [];
+  const tillFor = (item: any) => tills.find((t: any) => t.tillName === item.description);
+  // When the cash-up has tills, the cashier always comes from the till the line is named after, so a line
+  // renamed away from a till never keeps the previous cashier. Older cash-ups without tills use the saved name.
+  const cashierFor = (item: any): string | null => {
+    if (tills.length > 0) {
+      const tv = tillFor(item);
+      return tv?.cashierName && tv.cashierName !== 'Unknown' ? tv.cashierName : null;
+    }
+    return item.cashierName && item.cashierName !== 'Unknown' ? item.cashierName : null;
+  };
+
   const [salesItems, setSalesItems] = useState<any[]>(
-    Array.isArray(reconciliation.totalSales) && reconciliation.totalSales.length > 0 
+    Array.isArray(reconciliation.totalSales) && reconciliation.totalSales.length > 0
       ? JSON.parse(JSON.stringify(reconciliation.totalSales))
-      : [{ id: Math.random().toString(), reconciliationId: reconciliation.id, description: 'Total Sales', amount: 0, currencyCode: 'USD', usdEquivalent: 0 }]
+      : tills.length > 0
+        ? tills.map((t: any) => ({ id: Math.random().toString(), reconciliationId: reconciliation.id, description: t.tillName, cashierId: t.cashierId, cashierName: t.cashierName, amount: 0, currencyCode: 'USD', usdEquivalent: 0 }))
+        : [{ id: Math.random().toString(), reconciliationId: reconciliation.id, description: 'Total Sales', amount: 0, currencyCode: 'USD', usdEquivalent: 0 }]
   );
   const [loading, setLoading] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -446,8 +461,15 @@ function InputSalesModal({ currentUser, reconciliation, rates, onClose, onUpdate
         return { ...tv, expected: tillExpected, variance: (tv.actual || 0) - tillExpected };
       });
 
+      const salesWithCashiers = tills.length === 0 ? salesItems : salesItems.map((item: any) => {
+        const { cashierId, cashierName, ...rest } = item;
+        const tv = tillFor(item);
+        const name = cashierFor(item);
+        return name ? { ...rest, cashierId: tv?.cashierId, cashierName: name } : rest;
+      });
+
       await api.put(`/reconciliations/${reconciliation.id}`, {
-        totalSales: salesItems,
+        totalSales: salesWithCashiers,
         expectedCashUsd: expected,
         varianceUsd: variance,
         tillVariances: updatedTillVariances,
@@ -464,11 +486,11 @@ function InputSalesModal({ currentUser, reconciliation, rates, onClose, onUpdate
   };
 
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
     >
-      <motion.div 
+      <motion.div
         initial={{ scale: 0.95, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.95, y: 20 }}
         className="bg-[#0a192f] border border-[#1e345e] rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl"
       >
@@ -476,31 +498,59 @@ function InputSalesModal({ currentUser, reconciliation, rates, onClose, onUpdate
           <h2 className="text-lg font-bold text-white tracking-tight">Input Total Sales (For Next Day)</h2>
           <button onClick={onClose} className="text-slate-400 hover:text-white">&times;</button>
         </div>
-        
+
         <div className="p-4 sm:p-6 max-h-[60vh] overflow-y-auto space-y-4">
           <div className="bg-[#061121] p-3 rounded-lg border border-emerald-500/20 text-emerald-400 text-sm mb-4">
             Inputting total sales for reconciliation on <strong>{reconciliation.date}</strong>.
           </div>
-          
+
+          {tills.length > 0 && (
+            <div className="bg-[#061121] p-3 rounded-lg border border-[#1e345e] text-sm">
+              <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Tills on this cash-up</div>
+              <div className="flex flex-wrap gap-2">
+                {tills.map((t: any, i: number) => (
+                  <span key={i} className="px-2.5 py-1 rounded-full bg-[#112240] border border-[#1e345e] text-slate-200">
+                    <span className="font-bold text-white">{t.tillName}</span>
+                    <span className="text-slate-500"> · </span>
+                    <span className="text-emerald-400">{t.cashierName && t.cashierName !== 'Unknown' ? t.cashierName : 'No cashier recorded'}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {salesItems.map((item, idx) => (
-            <div key={idx} className="flex flex-col sm:flex-row items-center gap-3">
-              <input 
-                type="text" 
-                value={item.description} 
-                onChange={e => handleItemChange(idx, 'description', e.target.value)}
-                className="w-full sm:w-1/3 bg-[#061121] border border-[#1e345e] rounded-lg p-2 text-white text-sm"
-                placeholder="Description (e.g. Sales)" 
-              />
+            <div key={idx} className="flex flex-col sm:flex-row items-center sm:items-start gap-3">
+              <div className="w-full sm:w-1/3">
+                <input
+                  type="text"
+                  value={item.description}
+                  onChange={e => handleItemChange(idx, 'description', e.target.value)}
+                  className="w-full bg-[#061121] border border-[#1e345e] rounded-lg p-2 text-white text-sm"
+                  placeholder="Description (e.g. Sales)"
+                />
+                {tills.length > 0 && (
+                  cashierFor(item) ? (
+                    <div className="mt-1 text-xs text-emerald-400 truncate" title={`Cashier: ${cashierFor(item)}`}>
+                      Cashier: <span className="font-bold">{cashierFor(item)}</span>
+                    </div>
+                  ) : (
+                    <div className="mt-1 text-xs text-amber-400">
+                      {tillFor(item) ? 'No cashier recorded for this till' : 'Not a till on this cash-up, no cashier linked'}
+                    </div>
+                  )
+                )}
+              </div>
               <div className="flex gap-2 w-full sm:w-2/3">
-                <input 
+                <input
                   type="number" step="0.01" min="0"
-                  value={item.amount === 0 && item.description === '' ? '' : item.amount} 
+                  value={item.amount === 0 && item.description === '' ? '' : item.amount}
                   onChange={e => handleItemChange(idx, 'amount', e.target.value.replace(/^0+(?=\d)/, ''))}
                   className="w-full bg-[#061121] border border-[#1e345e] rounded-lg p-2 text-white text-sm text-right font-mono"
-                  placeholder="Amount" 
+                  placeholder="Amount"
                 />
-                <select 
-                  value={item.currencyCode} 
+                <select
+                  value={item.currencyCode}
                   onChange={e => handleItemChange(idx, 'currencyCode', e.target.value)}
                   className="w-24 bg-[#112240] border border-[#1e345e] rounded-lg p-2 text-white text-sm"
                 >
@@ -525,9 +575,9 @@ function InputSalesModal({ currentUser, reconciliation, rates, onClose, onUpdate
             <>
               <span className="text-rose-400 text-sm font-bold mr-auto">Are you sure? This action is permanent.</span>
               <button disabled={loading} onClick={() => setShowConfirm(false)} className="px-4 py-2 text-slate-400 hover:text-white text-sm font-medium transition-colors">Cancel</button>
-              <button 
+              <button
                 disabled={loading}
-                onClick={() => handleSave(true)} 
+                onClick={() => handleSave(true)}
                 className="px-6 py-2 bg-rose-500 hover:bg-rose-600 text-white rounded-lg text-sm font-bold transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 Yes, Lock Sales
@@ -536,23 +586,23 @@ function InputSalesModal({ currentUser, reconciliation, rates, onClose, onUpdate
           ) : (
             <>
               <button onClick={onClose} className="px-4 py-2 text-slate-400 hover:text-white text-sm font-medium transition-colors">Cancel</button>
-              <button 
+              <button
                 disabled={loading}
-                onClick={() => handleSave(false)} 
+                onClick={() => handleSave(false)}
                 className="px-6 py-2 bg-[#1e345e] hover:bg-[#2a457e] text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
               >
                 Save Draft
               </button>
-              <button 
+              <button
                 disabled={loading}
-                onClick={() => handleSave(true)} 
+                onClick={() => handleSave(true)}
                 className="px-6 py-2 bg-emerald-500 hover:bg-emerald-600 text-[#0a192f] rounded-lg text-sm font-bold transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 Confirm & Lock Sales
               </button>
             </>
           )}
-        
+
 </div>
       </motion.div>
     </motion.div>
