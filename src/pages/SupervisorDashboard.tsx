@@ -22,6 +22,7 @@ import clsx from "clsx";
 import { AmendmentStagePills, isAmendmentStatus } from "../components/AmendmentStagePills";
 import { PaginationBar, paginate } from "../components/PaginationBar";
 import { AmendmentRequestsTable } from "../components/AmendmentRequestsTable";
+import { MyDailyVariances } from "../components/MyDailyVariances";
 import { ReconModal } from "../components/ReconModal";
 import { Period, PERIOD_OPTIONS, getPeriodRange, inRange } from "../lib/period";
 
@@ -49,7 +50,7 @@ export function SupervisorDashboard({ branchIdOverride }: { branchIdOverride?: s
   const [branches, setBranches] = useState<any[]>([]);
   const [cashiers, setCashiers] = useState<any[]>([]);
   const [branchUsers, setBranchUsers] = useState<any[]>([]);
-  const [tab, setTab] = useState<'cashup' | 'amendments'>('cashup');
+  const [tab, setTab] = useState<'cashup' | 'variances' | 'amendments'>('cashup');
   const [viewAmendRecon, setViewAmendRecon] = useState<any>(null);
 
   const earliestReconDate = useMemo(() => {
@@ -309,6 +310,7 @@ export function SupervisorDashboard({ branchIdOverride }: { branchIdOverride?: s
       <div className="flex gap-1 border-b border-[#1e345e]">
         {([
           { id: 'cashup', label: 'Daily Cash-Up', count: null as number | null },
+          { id: 'variances', label: 'Daily Variances', count: null as number | null },
           { id: 'amendments', label: 'Amendment Requests', count: amendmentsInProgress },
         ] as const).map(t => (
           <button
@@ -326,6 +328,10 @@ export function SupervisorDashboard({ branchIdOverride }: { branchIdOverride?: s
           </button>
         ))}
       </div>
+
+      {tab === 'variances' && (
+        <MyDailyVariances scope="branch" reconciliations={history} branches={branches} />
+      )}
 
       {tab === 'amendments' && (
         <AmendmentRequestsTable
