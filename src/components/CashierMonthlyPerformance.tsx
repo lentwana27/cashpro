@@ -1,12 +1,25 @@
 import { safeFormat } from '../lib/formatDate';
 import React, { useMemo, useState } from 'react';
 import { DailyReconciliation } from '../lib/types';
-import { CalendarRange, Search } from 'lucide-react';
+import { CalendarRange, Search, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
 import { CashierHistoryModal } from './CashierHistoryModal';
 import { Branch } from '../lib/types';
 import clsx from 'clsx';
 import { PaginationBar, paginate } from './PaginationBar';
 import { format, parseISO } from 'date-fns';
+
+type SortKey = 'NAME' | 'BRANCH' | 'OVER_USD' | 'UNDER_USD' | 'OVER_ZAR' | 'UNDER_ZAR';
+type SortDir = 'asc' | 'desc';
+
+// Dropdown presets; every column heading can also be clicked to sort and toggle direction.
+const SORT_PRESETS: { value: string; label: string }[] = [
+  { value: 'UNDER_USD:desc', label: 'Sort: Biggest shortage' },
+  { value: 'UNDER_USD:asc', label: 'Sort: Smallest shortage' },
+  { value: 'OVER_USD:desc', label: 'Sort: Biggest overs' },
+  { value: 'OVER_USD:asc', label: 'Sort: Smallest overs' },
+  { value: 'NAME:asc', label: 'Sort: Name A-Z' },
+  { value: 'BRANCH:asc', label: 'Sort: Branch A-Z' },
+];
 
 export function CashierMonthlyPerformance({ reconciliations, branches }: { reconciliations: DailyReconciliation[], branches: Branch[] }) {
   const [selectedCashier, setSelectedCashier] = useState<{id: string, name: string} | null>(null);
@@ -14,9 +27,11 @@ export function CashierMonthlyPerformance({ reconciliations, branches }: { recon
   const [selectedMonth, setSelectedMonth] = useState<string>(safeFormat(new Date(), 'yyyy-MM'));
   const [branchFilter, setBranchFilter] = useState('ALL');
   const [resultFilter, setResultFilter] = useState<'ALL' | 'SHORT' | 'OVER' | 'BALANCED'>('ALL');
+  const [sortKey, setSortKey] = useState<SortKey>('UNDER_USD');
+  const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
-  React.useEffect(() => { setPage(1); }, [searchTerm, selectedMonth, branchFilter, resultFilter, pageSize]);
+  React.useEffect(() => { setPage(1); }, [searchTerm, selectedMonth, branchFilter, resultFilter, pageSize, sortKey, sortDir]);
 
   const monthlyStats = useMemo(() => {
     const stats: Record<string, { id: string, name: string, branchName: string, overUSD: number, underUSD: number, overZAR: number, underZAR: number }> = {};
@@ -59,7 +74,45 @@ export function CashierMonthlyPerformance({ reconciliations, branches }: { recon
     .filter(c => c.name.toLowerCase().includes(searchTerm.toLowerCase()))
     .filter(c => branchFilter === 'ALL' || c.branchName === branchFilter)
     .filter(c => resultFilter === 'ALL' || (resultFilter === 'SHORT' ? c.underUSD < 0 : resultFilter === 'OVER' ? c.overUSD > 0 : c.underUSD === 0 && c.overUSD === 0));
-  const view = paginate<typeof monthlyStats[number]>(visible, page, pageSize);
+  type Row = typeof monthlyStats[number];
+  // Unders are negative numbers, so they are compared by size (a -50 shortage is "bigger" than -10).
+  const numericValue = (c: Row) =>
+    sortKey === 'OVER_USD' ? c.overUSD : sortKey === 'UNDER_USD' ? -c.underUSD : sortKey === 'OVER_ZAR' ? c.overZAR : -c.underZAR;
+  const sorted = [...visible].sort((a, b) => {
+    if (sortKey === 'NAME' || sortKey === 'BRANCH') {
+      const av = sortKey === 'NAME' ? a.name : a.branchName;
+      const bv = sortKey === 'NAME' ? b.name : b.branchName;
+      const cmp = sortDir === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av);
+      return cmp !== 0 ? cmp : a.name.localeCompare(b.name);
+    }
+    const diff = sortDir === 'desc' ? numericValue(b) - numericValue(a) : numericValue(a) - numericValue(b);
+    return diff !== 0 ? diff : a.name.localeCompare(b.name);
+  });
+  const view = paginate<Row>(sorted, page, pageSize);
+  const presetValue = SORT_PRESETS.some(p => p.value === `${sortKey}:${sortDir}`) ? `${sortKey}:${sortDir}` : 'CUSTOM';
+
+  // Text columns start A-Z, number columns start largest first; clicking the same heading again reverses it.
+  const toggleSort = (key: SortKey) => {
+    const firstDir: SortDir = key === 'NAME' || key === 'BRANCH' ? 'asc' : 'desc';
+    if (sortKey === key) setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
+    else { setSortKey(key); setSortDir(firstDir); }
+  };
+  const sortButton = (label: string, key: SortKey, rightAligned: boolean) => {
+    const active = sortKey === key;
+    const Icon = !active ? ArrowUpDown : sortDir === 'desc' ? ArrowDown : ArrowUp;
+    return (
+      <button
+        type="button"
+        onClick={() => toggleSort(key)}
+        className={clsx('inline-flex items-center gap-1.5 hover:text-white transition-colors', rightAligned && 'flex-row-reverse')}
+        title={active ? 'Click to reverse the order' : 'Click to sort'}
+      >
+        <Icon className={clsx('w-3.5 h-3.5', active ? 'opacity-100' : 'opacity-50')} />
+        {label}
+      </button>
+    );
+  };
+  const ariaSort = (key: SortKey) => sortKey === key ? (sortDir === 'desc' ? 'descending' : 'ascending') : 'none';
 
   return (
     <div className="bg-[#0a192f] border border-[#1e345e] rounded-xl shadow-xl overflow-hidden mt-6">
@@ -88,6 +141,14 @@ export function CashierMonthlyPerformance({ reconciliations, branches }: { recon
             <option value="OVER">With Overs</option>
             <option value="BALANCED">Fully Balanced</option>
           </select>
+          <select
+            value={presetValue}
+            onChange={e => { const [k, d] = e.target.value.split(':'); setSortKey(k as SortKey); setSortDir(d as SortDir); }}
+            className="bg-[#112240] border border-[#1e345e] rounded-lg py-1.5 px-3 text-white text-sm focus:outline-none focus:border-blue-500"
+          >
+            {SORT_PRESETS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+            {presetValue === 'CUSTOM' && <option value="CUSTOM">Sort: Custom</option>}
+          </select>
           <select value={pageSize} onChange={e => setPageSize(Number(e.target.value))} className="bg-[#112240] border border-[#1e345e] rounded-lg py-1.5 px-3 text-white text-sm focus:outline-none focus:border-blue-500">
             {[5, 10, 25, 50].map(n => <option key={n} value={n}>{n} / page</option>)}
           </select>
@@ -108,16 +169,16 @@ export function CashierMonthlyPerformance({ reconciliations, branches }: { recon
           <table className="w-full text-left text-sm whitespace-nowrap">
             <thead className="bg-[#112240] text-slate-400 border-b border-[#1e345e]">
               <tr>
-                <th className="px-6 py-4 font-medium" rowSpan={2}>Cashier Name</th>
-                <th className="px-6 py-4 font-medium" rowSpan={2}>Branch</th>
+                <th className="px-6 py-4 font-medium" rowSpan={2} aria-sort={ariaSort('NAME')}>{sortButton('Cashier Name', 'NAME', false)}</th>
+                <th className="px-6 py-4 font-medium" rowSpan={2} aria-sort={ariaSort('BRANCH')}>{sortButton('Branch', 'BRANCH', false)}</th>
                 <th className="px-6 py-2 font-medium text-center border-b border-[#1e345e]" colSpan={2}>USD Variances</th>
                 <th className="px-6 py-2 font-medium text-center border-b border-[#1e345e] border-l" colSpan={2}>ZAR Variances</th>
               </tr>
               <tr>
-                <th className="px-6 py-2 font-medium text-right text-emerald-400">Total Overs</th>
-                <th className="px-6 py-2 font-medium text-right text-rose-400">Total Unders</th>
-                <th className="px-6 py-2 font-medium text-right text-emerald-400 border-l border-[#1e345e]">Total Overs</th>
-                <th className="px-6 py-2 font-medium text-right text-rose-400">Total Unders</th>
+                <th className="px-6 py-2 font-medium text-right text-emerald-400" aria-sort={ariaSort('OVER_USD')}>{sortButton('Total Overs', 'OVER_USD', true)}</th>
+                <th className="px-6 py-2 font-medium text-right text-rose-400" aria-sort={ariaSort('UNDER_USD')}>{sortButton('Total Unders', 'UNDER_USD', true)}</th>
+                <th className="px-6 py-2 font-medium text-right text-emerald-400 border-l border-[#1e345e]" aria-sort={ariaSort('OVER_ZAR')}>{sortButton('Total Overs', 'OVER_ZAR', true)}</th>
+                <th className="px-6 py-2 font-medium text-right text-rose-400" aria-sort={ariaSort('UNDER_ZAR')}>{sortButton('Total Unders', 'UNDER_ZAR', true)}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1e345e]">
