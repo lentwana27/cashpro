@@ -7,6 +7,7 @@ import { safeFormat } from '../lib/formatDate';
 import { AmendmentStagePills, isAmendmentStatus } from '../components/AmendmentStagePills';
 import { PaginationBar, paginate } from '../components/PaginationBar';
 import { Period, PERIOD_OPTIONS, getPeriodRange, inRange } from '../lib/period';
+import { MyDailyVariances } from '../components/MyDailyVariances';
 
 const STAGE_OPTIONS = [
   { value: 'AMENDMENT_REQUESTED', label: 'Awaiting Auditor' },
@@ -109,6 +110,8 @@ export function CashierDashboard() {
           </div>
         </div>
       </div>
+
+      <MyDailyVariances reconciliations={recons} branches={branches} userId={user?.id} />
 
       <div className="bg-[#0a192f] border border-[#1e345e] rounded-xl shadow-xl overflow-hidden max-w-2xl mx-auto">
         <div className="p-4 border-b border-[#1e345e] bg-[#061121] flex items-center justify-between gap-3 flex-wrap">
