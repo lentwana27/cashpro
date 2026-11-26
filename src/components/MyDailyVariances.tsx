@@ -32,17 +32,20 @@ const isZero = (n: number) => Math.abs(n) < 0.005;
  *   cashier's tills, and the cashierId filter below keeps it that way regardless.
  * scope "branch": one row per cashier per cash-up for whatever reconciliations are passed in
  *   (the Supervisor dashboard passes only its own branch), with a cashier filter.
+ * scope "all": same as "branch" plus a branch filter, for roles that see every branch (Auditor).
  */
-export function MyDailyVariances({ reconciliations, branches, userId, scope = 'self' }: { reconciliations: any[]; branches: any[]; userId?: string; scope?: 'self' | 'branch' }) {
-  const isBranch = scope === 'branch';
+export function MyDailyVariances({ reconciliations, branches, userId, scope = 'self' }: { reconciliations: any[]; branches: any[]; userId?: string; scope?: 'self' | 'branch' | 'all' }) {
+  const isBranch = scope !== 'self';
+  const isAll = scope === 'all';
   const [cashierFilter, setCashierFilter] = useState('ALL');
+  const [branchFilter, setBranchFilter] = useState('ALL');
   const [period, setPeriod] = useState<Period>('MONTH');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [result, setResult] = useState<Result>('ALL');
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
-  useEffect(() => { setPage(1); }, [period, from, to, result, pageSize, cashierFilter]);
+  useEffect(() => { setPage(1); }, [period, from, to, result, pageSize, cashierFilter, branchFilter]);
 
   const days: DayRow[] = useMemo(() => (reconciliations || [])
     .flatMap((r: any): DayRow[] => {
@@ -69,14 +72,19 @@ export function MyDailyVariances({ reconciliations, branches, userId, scope = 's
     })
     .sort((a, b) => b.date.localeCompare(a.date) || a.cashierName.localeCompare(b.cashierName)), [reconciliations, userId, isBranch]);
 
+  // Cashier list follows the branch filter, so picking a branch narrows the cashiers to that branch.
   const cashierOptions = useMemo(() => {
     const m = new Map<string, string>();
-    days.forEach(d => { if (!m.has(d.cashierId)) m.set(d.cashierId, d.cashierName); });
+    days.forEach(d => { if ((branchFilter === 'ALL' || d.branchId === branchFilter) && !m.has(d.cashierId)) m.set(d.cashierId, d.cashierName); });
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  }, [days]);
+  }, [days, branchFilter]);
+  const branchOptions = useMemo(() => {
+    const ids = new Set(days.map(d => d.branchId));
+    return (branches || []).filter((b: any) => ids.has(b.id)).sort((a: any, b: any) => String(a.name).localeCompare(String(b.name)));
+  }, [days, branches]);
 
   const range = getPeriodRange(period, from, to);
-  const inPeriod = days.filter(d => inRange(d.date, range) && (cashierFilter === 'ALL' || d.cashierId === cashierFilter));
+  const inPeriod = days.filter(d => inRange(d.date, range) && (cashierFilter === 'ALL' || d.cashierId === cashierFilter) && (branchFilter === 'ALL' || d.branchId === branchFilter));
   const filtered = inPeriod.filter(d =>
     result === 'ALL' ? true : result === 'SHORT' ? d.variance < 0 && !isZero(d.variance) : result === 'OVER' ? d.variance > 0 && !isZero(d.variance) : isZero(d.variance)
   );
@@ -87,7 +95,7 @@ export function MyDailyVariances({ reconciliations, branches, userId, scope = 's
   const net = overs + unders;
   const shortDays = inPeriod.filter(d => d.variance < 0 && !isZero(d.variance)).length;
   const branchLabel = (id: string) => (branches || []).find((b: any) => b.id === id)?.name || 'Unknown branch';
-  const filtersActive = period !== 'MONTH' || result !== 'ALL' || cashierFilter !== 'ALL';
+  const filtersActive = period !== 'MONTH' || result !== 'ALL' || cashierFilter !== 'ALL' || branchFilter !== 'ALL';
   const cols = isBranch ? 7 : 6;
 
   const card = (label: string, value: string, tone: string, Icon: any, sub?: string) => (
@@ -106,7 +114,7 @@ export function MyDailyVariances({ reconciliations, branches, userId, scope = 's
         </h2>
         <span className="text-xs text-slate-500">Read-only · USD</span>
       </div>
-      <p className="px-4 pt-3 text-xs text-slate-400">{isBranch ? "Each till operator's result for every cash-up in your branch." : 'Your own till results for each day your Supervisor cashed up.'} Overs are positive, shortages are negative.</p>
+      <p className="px-4 pt-3 text-xs text-slate-400">{isAll ? "Each till operator's result for every cash-up, across all branches." : isBranch ? "Each till operator's result for every cash-up in your branch." : 'Your own till results for each day your Supervisor cashed up.'} Overs are positive, shortages are negative.</p>
 
       <div className="px-4 py-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
         {card(isBranch ? 'Cashier shifts' : 'Days worked', String(inPeriod.length), 'text-white', CalendarDays, shortDays ? `${shortDays} short` : (isBranch ? 'No short shifts' : 'No short days'))}
@@ -116,6 +124,15 @@ export function MyDailyVariances({ reconciliations, branches, userId, scope = 's
       </div>
 
       <div className="px-4 pb-3 flex flex-wrap items-end gap-3">
+        {isAll && (
+          <div>
+            <label className={labelCls}>Branch</label>
+            <select value={branchFilter} onChange={e => { setBranchFilter(e.target.value); setCashierFilter('ALL'); }} className={selectCls}>
+              <option value="ALL">All branches</option>
+              {branchOptions.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          </div>
+        )}
         {isBranch && (
           <div>
             <label className={labelCls}>Cashier</label>
@@ -153,7 +170,7 @@ export function MyDailyVariances({ reconciliations, branches, userId, scope = 's
           </select>
         </div>
         {filtersActive && (
-          <button onClick={() => { setPeriod('MONTH'); setFrom(''); setTo(''); setResult('ALL'); setCashierFilter('ALL'); }} className="text-xs text-slate-400 hover:text-white px-3 py-2 border border-[#1e345e] rounded-lg transition-colors">Reset filters</button>
+          <button onClick={() => { setPeriod('MONTH'); setFrom(''); setTo(''); setResult('ALL'); setCashierFilter('ALL'); setBranchFilter('ALL'); }} className="text-xs text-slate-400 hover:text-white px-3 py-2 border border-[#1e345e] rounded-lg transition-colors">Reset filters</button>
         )}
       </div>
 

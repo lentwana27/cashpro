@@ -13,12 +13,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ReconModal } from '../components/ReconModal';
 import { AmendmentStagePills, isAmendmentStatus } from '../components/AmendmentStagePills';
 import { AmendmentRequestsTable } from '../components/AmendmentRequestsTable';
+import { MyDailyVariances } from '../components/MyDailyVariances';
 
 export function AuditorDashboard() {
   const [reconciliations, setReconciliations] = useState<DailyReconciliation[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
-  const [tab, setTab] = useState<'overview' | 'amendments'>('overview');
+  const [tab, setTab] = useState<'overview' | 'variances' | 'amendments'>('overview');
   const [users, setUsers] = useState<any[]>([]);
   const [showExportModal, setShowExportModal] = useState(false);
   const [viewingRecon, setViewingRecon] = useState<any>(null);
@@ -126,6 +127,7 @@ export function AuditorDashboard() {
       <div className="flex gap-1 border-b border-[#1e345e]">
         {([
           { id: 'overview', label: 'Audit Overview', count: null as number | null },
+          { id: 'variances', label: 'Daily Variances', count: null as number | null },
           { id: 'amendments', label: 'Amendment Requests', count: reconciliations.filter(r => r.status === 'AMENDMENT_REQUESTED').length },
         ] as const).map(t => (
           <button
@@ -143,6 +145,10 @@ export function AuditorDashboard() {
           </button>
         ))}
       </div>
+
+      {tab === 'variances' && (
+        <MyDailyVariances scope="all" reconciliations={reconciliations} branches={branches} />
+      )}
 
       {tab === 'amendments' && (
         <AmendmentRequestsTable
