@@ -6,6 +6,7 @@ import { Users, Building2, Megaphone, CheckCircle, ShieldCheck, MapPin, Edit3, X
 import { ExchangeRatesModal } from '../components/ExchangeRatesModal';
 import { ReconModal } from '../components/ReconModal';
 import { AmendmentRequestsTable } from '../components/AmendmentRequestsTable';
+import { MyDailyVariances } from '../components/MyDailyVariances';
 import clsx from 'clsx';
 import { format } from 'date-fns';
 import { PaginationBar, paginate } from '../components/PaginationBar';
@@ -20,7 +21,7 @@ export function AdminDashboard() {
   const [logs, setLogs] = useState<SystemLog[]>([]);
 
   const [updates, setUpdates] = useState<any[]>([]);
-  const [tab, setTab] = useState<'overview' | 'amendments'>('overview');
+  const [tab, setTab] = useState<'overview' | 'variances' | 'amendments'>('overview');
   const [viewRecon, setViewRecon] = useState<any>(null);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [editingUpdate, setEditingUpdate] = useState<any>(null);
@@ -303,6 +304,7 @@ export function AdminDashboard() {
       <div className="flex gap-1 border-b border-[#1e345e]">
         {([
           { id: 'overview', label: 'System Overview', count: null as number | null },
+          { id: 'variances', label: 'Daily Variances', count: null as number | null },
           { id: 'amendments', label: 'Amendment Requests', count: reconciliations.filter((r: any) => ['AMENDMENT_REQUESTED', 'AMENDMENT_PENDING_HEAD_ACCOUNTANT', 'AMENDMENT_PENDING_DIRECTOR'].includes(r.status)).length },
         ] as const).map(t => (
           <button
@@ -320,6 +322,10 @@ export function AdminDashboard() {
           </button>
         ))}
       </div>
+
+      {tab === 'variances' && (
+        <MyDailyVariances scope="all" reconciliations={reconciliations} branches={branches} />
+      )}
 
       {tab === 'amendments' && (
         <AmendmentRequestsTable
