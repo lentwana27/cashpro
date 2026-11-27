@@ -14,6 +14,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { ReconModal } from '../components/ReconModal';
 import { AmendmentRequestsTable } from '../components/AmendmentRequestsTable';
+import { MyDailyVariances } from '../components/MyDailyVariances';
 import { PaginationBar, paginate } from '../components/PaginationBar';
 import { AmendmentStagePills, isAmendmentStatus } from '../components/AmendmentStagePills';
 
@@ -26,7 +27,7 @@ export function DirectorDashboard() {
   
   const [selectedBranchFilter, setSelectedBranchFilter] = useState<string | null>(null);
   const [viewReconId, setViewReconId] = useState<string | null>(null);
-  const [tab, setTab] = useState<'overview' | 'amendments'>('overview');
+  const [tab, setTab] = useState<'overview' | 'variances' | 'amendments'>('overview');
   const [users, setUsers] = useState<any[]>([]);
   const [showExportModal, setShowExportModal] = useState(false);
   const [recentStatus, setRecentStatus] = useState('ALL');
@@ -236,6 +237,7 @@ export function DirectorDashboard() {
       <div className="flex gap-1 border-b border-[#1e345e]">
         {([
           { id: 'overview', label: 'Executive Overview', count: null as number | null },
+          { id: 'variances', label: 'Daily Variances', count: null as number | null },
           { id: 'amendments', label: 'Amendment Requests', count: reconciliations.filter((r: any) => r.status === 'AMENDMENT_PENDING_DIRECTOR').length },
         ] as const).map(t => (
           <button
@@ -253,6 +255,10 @@ export function DirectorDashboard() {
           </button>
         ))}
       </div>
+
+      {tab === 'variances' && (
+        <MyDailyVariances scope="all" reconciliations={reconciliations} branches={branches} />
+      )}
 
       {tab === 'amendments' && (
         <AmendmentRequestsTable
