@@ -11,6 +11,7 @@ import { ReconModal } from '../components/ReconModal';
 import { ExchangeRatesModal } from '../components/ExchangeRatesModal';
 import { AmendmentStagePills, isAmendmentStatus } from '../components/AmendmentStagePills';
 import { AmendmentRequestsTable } from '../components/AmendmentRequestsTable';
+import { MyDailyVariances } from '../components/MyDailyVariances';
 import * as XLSX from 'xlsx';
 import { useAuth } from '../components/AuthProvider';
 import { PaginationBar, paginate } from '../components/PaginationBar';
@@ -35,7 +36,7 @@ export function AccountantDashboard() {
 
   const [editingSalesId, setEditingSalesId] = useState<string | null>(null);
   const [showExportModal, setShowExportModal] = useState(false);
-  const [tab, setTab] = useState<'review' | 'amendments'>('review');
+  const [tab, setTab] = useState<'review' | 'variances' | 'amendments'>('review');
   const [users, setUsers] = useState<any[]>([]);
 
   useEffect(() => {
@@ -159,6 +160,7 @@ export function AccountantDashboard() {
       <div className="flex gap-1 border-b border-[#1e345e]">
         {([
           { id: 'review', label: 'Reconciliation Review', count: null as number | null },
+          { id: 'variances', label: 'Daily Variances', count: null as number | null },
           { id: 'amendments', label: 'Amendment Requests', count: canApproveHeadStage ? awaitingHead : null },
         ] as const).map(t => (
           <button
@@ -176,6 +178,10 @@ export function AccountantDashboard() {
           </button>
         ))}
       </div>
+
+      {tab === 'variances' && (
+        <MyDailyVariances scope="all" reconciliations={reconciliations} branches={branches} />
+      )}
 
       {tab === 'amendments' && (
         <AmendmentRequestsTable
