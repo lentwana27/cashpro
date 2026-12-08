@@ -1,5 +1,6 @@
 import { safeFormat } from '../lib/formatDate';
 import React, { useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { DailyReconciliation, Branch } from '../lib/types';
 import { X } from 'lucide-react';
 import clsx from 'clsx';
@@ -87,7 +88,8 @@ export function CashierHistoryModal({
   const filtersActive = period !== 'ALL' || branchFilter !== 'ALL' || resultFilter !== 'ALL';
 
 
-  return (
+  // Portalled to <body>: inside <main> the overlay would be stacked underneath the sidebar.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
       <div className="bg-[#0a192f] border border-[#1e345e] rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl">
         <div className="p-6 border-b border-[#1e345e] flex justify-between items-center bg-[#112240] rounded-t-2xl">
@@ -220,6 +222,7 @@ export function CashierHistoryModal({
           <PaginationBar page={view.currentPage} totalPages={view.totalPages} totalItems={filtered.length} pageSize={pageSize} onPageChange={setPage} />
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

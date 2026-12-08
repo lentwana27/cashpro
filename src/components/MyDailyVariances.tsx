@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, TrendingUp, TrendingDown, Scale } from 'lucide-react';
+import { CalendarDays, TrendingUp, TrendingDown, Scale, FileText, FileSpreadsheet } from 'lucide-react';
 import clsx from 'clsx';
 import { safeFormat } from '../lib/formatDate';
 import { PaginationBar, paginate } from './PaginationBar';
+import { CashierHistoryModal } from './CashierHistoryModal';
+import { exportVariancesPdf, exportVariancesXlsx, VarianceExportOptions } from '../lib/varianceExport';
 import { Period, PERIOD_OPTIONS, getPeriodRange, inRange } from '../lib/period';
 
 const selectCls = 'bg-[#112240] border border-[#1e345e] rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500';
@@ -45,6 +47,7 @@ export function MyDailyVariances({ reconciliations, branches, userId, scope = 's
   const [result, setResult] = useState<Result>('ALL');
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
+  const [historyFor, setHistoryFor] = useState<{ id: string; name: string } | null>(null);
   useEffect(() => { setPage(1); }, [period, from, to, result, pageSize, cashierFilter, branchFilter]);
 
   const days: DayRow[] = useMemo(() => (reconciliations || [])
@@ -98,6 +101,40 @@ export function MyDailyVariances({ reconciliations, branches, userId, scope = 's
   const filtersActive = period !== 'MONTH' || result !== 'ALL' || cashierFilter !== 'ALL' || branchFilter !== 'ALL';
   const cols = isBranch ? 7 : 6;
 
+  // Exports cover every row matching the filters (all pages), in the same newest-first order as the table.
+  const exportOptions = (): VarianceExportOptions => {
+    const parts = [
+      period === 'CUSTOM' ? `Period: ${from || 'start'} to ${to || 'today'}` : `Period: ${PERIOD_OPTIONS.find(o => o.value === period)?.label}`,
+      ...(isAll ? [`Branch: ${branchFilter === 'ALL' ? 'All branches' : branchLabel(branchFilter)}`] : []),
+      ...(isBranch ? [`Cashier: ${cashierFilter === 'ALL' ? 'All cashiers' : cashierOptions.find(([id]) => id === cashierFilter)?.[1] || cashierFilter}`] : []),
+      `Result: ${result === 'ALL' ? 'All' : result === 'SHORT' ? 'Short' : result === 'OVER' ? 'Over' : 'Balanced'}`,
+    ];
+    return {
+      title: isBranch ? 'Daily Variances' : `Daily Variances - ${days[0]?.cashierName || ''}`,
+      filters: parts.join('  |  '),
+      includeCashier: isBranch,
+      rows: filtered.map(d => ({
+        date: d.date,
+        cashier: d.cashierName,
+        branch: branchLabel(d.branchId),
+        tills: d.tills,
+        expected: d.expected,
+        counted: d.actual,
+        variance: isZero(d.variance) ? 0 : d.variance,
+        status: STATUS_LABELS[d.status] || d.status,
+      })),
+    };
+  };
+  const runExport = (exporter: (o: VarianceExportOptions) => void) => {
+    try {
+      exporter(exportOptions());
+    } catch (e) {
+      console.error(e);
+      alert('The export could not be created. Please try again.');
+    }
+  };
+  const exportBtnCls = 'inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 border border-[#1e345e] rounded-lg text-slate-300 hover:text-white hover:bg-[#112240] transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
+
   const card = (label: string, value: string, tone: string, Icon: any, sub?: string) => (
     <div className="bg-[#112240] border border-[#1e345e] rounded-lg p-3">
       <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500"><Icon className="w-3.5 h-3.5" />{label}</div>
@@ -112,7 +149,15 @@ export function MyDailyVariances({ reconciliations, branches, userId, scope = 's
         <h2 className="text-lg font-bold text-white flex items-center gap-2">
           <CalendarDays className="w-5 h-5 text-emerald-400" /> {isBranch ? 'Daily variances' : 'My daily variances'}
         </h2>
-        <span className="text-xs text-slate-500">Read-only · USD</span>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-xs text-slate-500 mr-1">Read-only · USD</span>
+          <button type="button" onClick={() => runExport(exportVariancesPdf)} disabled={filtered.length === 0} className={exportBtnCls} title="Download the filtered list as a PDF">
+            <FileText className="w-3.5 h-3.5 text-rose-400" /> PDF
+          </button>
+          <button type="button" onClick={() => runExport(exportVariancesXlsx)} disabled={filtered.length === 0} className={exportBtnCls} title="Download the filtered list as an Excel file">
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" /> Excel
+          </button>
+        </div>
       </div>
       <p className="px-4 pt-3 text-xs text-slate-400">{isAll ? "Each till operator's result for every cash-up, across all branches." : isBranch ? "Each till operator's result for every cash-up in your branch." : 'Your own till results for each day your Supervisor cashed up.'} Overs are positive, shortages are negative.</p>
 
@@ -197,7 +242,13 @@ export function MyDailyVariances({ reconciliations, branches, userId, scope = 's
             {view.pageItems.map(d => (
               <tr key={d.id} className="hover:bg-[#112240]/50">
                 <td className="px-4 py-3 text-white font-medium whitespace-nowrap">{safeFormat(d.date || new Date(), 'EEE, MMM d, yyyy')}</td>
-                {isBranch && <td className="px-4 py-3 text-white">{d.cashierName}</td>}
+                {isBranch && (
+                  <td className="px-4 py-3">
+                    <button type="button" onClick={() => setHistoryFor({ id: d.cashierId, name: d.cashierName })} className="text-left text-blue-400 hover:text-blue-300 underline underline-offset-2 decoration-blue-400/40" title={`View all variances for ${d.cashierName}`}>
+                      {d.cashierName}
+                    </button>
+                  </td>
+                )}
                 <td className="px-4 py-3 text-slate-300">
                   <div>{branchLabel(d.branchId)}</div>
                   {d.tills && <div className="text-xs text-slate-500">{d.tills}</div>}
@@ -216,6 +267,16 @@ export function MyDailyVariances({ reconciliations, branches, userId, scope = 's
       <div className="px-4 py-3">
         <PaginationBar page={view.currentPage} totalPages={view.totalPages} totalItems={filtered.length} pageSize={pageSize} onPageChange={setPage} />
       </div>
+
+      {historyFor && (
+        <CashierHistoryModal
+          cashierId={historyFor.id}
+          cashierName={historyFor.name}
+          reconciliations={reconciliations as any}
+          branches={branches as any}
+          onClose={() => setHistoryFor(null)}
+        />
+      )}
     </div>
   );
 }
