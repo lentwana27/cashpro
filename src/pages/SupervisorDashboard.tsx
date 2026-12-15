@@ -24,6 +24,7 @@ import { PaginationBar, paginate } from "../components/PaginationBar";
 import { AmendmentRequestsTable } from "../components/AmendmentRequestsTable";
 import { MyDailyVariances } from "../components/MyDailyVariances";
 import { ReconModal } from "../components/ReconModal";
+import { ReconAttachments } from "../components/ReconAttachments";
 import { Period, PERIOD_OPTIONS, getPeriodRange, inRange } from "../lib/period";
 
 export function SupervisorDashboard({ branchIdOverride }: { branchIdOverride?: string }) {
@@ -442,6 +443,10 @@ export function SupervisorDashboard({ branchIdOverride }: { branchIdOverride?: s
             </div>
           </div>
 
+          <div className="mb-6 text-left empty:hidden">
+            <ReconAttachments reconciliationId={submitted.id} />
+          </div>
+
           {submitted.amendmentNotes && submitted.amendmentNotes.length > 0 && (
             <div className="bg-[#061121] rounded-xl p-4 sm:p-6 mb-6 text-left border border-[#1e345e]">
               <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 border-b border-[#1e345e] pb-2">
@@ -811,6 +816,10 @@ export function SupervisorDashboard({ branchIdOverride }: { branchIdOverride?: s
                                         </div>
                                       </div>
                                       
+                                      <div className="px-6 pb-4 empty:hidden">
+                                        <ReconAttachments reconciliationId={r.id} />
+                                      </div>
+
                                       {(r.notes || r.signature || (r.amendmentNotes && r.amendmentNotes.length > 0)) && (
                                         <div className="px-6 pb-6 mt-2 border-t border-[#1e345e] pt-6">
                                           <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 border-b border-[#1e345e] pb-2">Notes & Verification</h4>

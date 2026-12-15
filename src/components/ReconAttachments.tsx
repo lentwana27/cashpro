@@ -24,7 +24,7 @@ export function ReconAttachments({ reconciliationId, canEdit = false }: { reconc
       .then(rows => setFiles(Array.isArray(rows) ? rows : []))
       .catch(e => { if (canEdit) setError(e.message); });
 
-  useEffect(() => { load(); }, [reconciliationId]);
+  useEffect(() => { setFiles([]); setError(''); load(); }, [reconciliationId]);
 
   const addFiles = async (chosen: File[]) => {
     setError('');

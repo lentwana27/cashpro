@@ -381,6 +381,7 @@ export function AccountantDashboard() {
         {viewingRecon && <ReconModal recon={viewingRecon} onClose={() => setViewingRecon(null)} />}
         {editingSalesId && (
           <InputSalesModal 
+            currentUser={user}
             reconciliation={(reconciliations || []).find(r => r.id === editingSalesId)} 
             rates={rates} 
             onClose={() => setEditingSalesId(null)} 
