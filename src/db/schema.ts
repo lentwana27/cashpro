@@ -1,4 +1,6 @@
-import { mysqlTable, json, text, varchar, timestamp, double, boolean } from 'drizzle-orm/mysql-core';
+import { mysqlTable, json, text, varchar, timestamp, double, boolean, int, customType } from 'drizzle-orm/mysql-core';
+
+const longblob = customType<{ data: Buffer }>({ dataType: () => 'longblob' });
 
 export const users = mysqlTable('users', {
   id: varchar('id', { length: 36 }).primaryKey(),
@@ -88,6 +90,18 @@ export const reconciliations = mysqlTable('reconciliations', {
 
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
+});
+
+export const reconciliationAttachments = mysqlTable('reconciliation_attachments', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  reconciliationId: varchar('reconciliation_id', { length: 36 }).notNull(),
+  fileName: text('file_name').notNull(),
+  mimeType: text('mime_type').notNull(),
+  size: int('size').notNull(),
+  data: longblob('data').notNull(),
+  uploadedById: text('uploaded_by_id').notNull(),
+  uploadedByName: text('uploaded_by_name').notNull(),
+  createdAt: text('created_at').notNull(),
 });
 
 export const systemLogs = mysqlTable('system_logs', {

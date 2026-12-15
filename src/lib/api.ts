@@ -28,7 +28,32 @@ function handleUnauthorized(res: Response, endpoint: string) {
   }
 }
 
+// Turns a failed response into an Error carrying the server's message.
+async function failure(res: Response, endpoint: string) {
+  handleUnauthorized(res, endpoint);
+  let message = res.status === 413 ? 'The file is larger than 10 MB' : 'Server error';
+  try {
+    const data = await res.json();
+    if (data.error) message = data.error;
+  } catch (e) {}
+  return new Error(message);
+}
+
 export const api = {
+  async upload(endpoint: string, file: Blob) {
+    const res = await fetch(`${API_BASE}${endpoint}`, {
+      method: 'POST',
+      headers: { ...getHeaders(), 'Content-Type': 'application/octet-stream' },
+      body: file
+    });
+    if (!res.ok) throw await failure(res, endpoint);
+    return res.json();
+  },
+  async download(endpoint: string) {
+    const res = await fetch(`${API_BASE}${endpoint}`, { headers: getHeaders() });
+    if (!res.ok) throw await failure(res, endpoint);
+    return res.blob();
+  },
   async delete(endpoint: string, body?: any) {
     const res = await fetch(`${API_BASE}${endpoint}`, {
       method: 'DELETE',

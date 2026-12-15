@@ -11,6 +11,7 @@ import { db } from './src/db/index.js';
 import * as schema from './src/db/schema.js';
 import { eq, desc, or } from 'drizzle-orm';
 import { hashPassword, verifyPassword, isHashed, signToken, verifyToken, assertAuthConfig, loginLockedFor, recordLoginFailure, clearLoginFailures } from './authUtil.js';
+import { registerAttachmentRoutes, ensureAttachmentsTable } from './attachments.js';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -412,6 +413,10 @@ api.post('/logs', async (req: any, res) => {
 api.delete('/reconciliations/branch/:branchId', requireRole('ADMIN'), async (req, res) => {
   try {
     const { branchId } = req.params;
+    const doomed = await db.select({ id: schema.reconciliations.id }).from(schema.reconciliations).where(eq(schema.reconciliations.branchId, branchId));
+    for (const r of doomed) {
+      await db.delete(schema.reconciliationAttachments).where(eq(schema.reconciliationAttachments.reconciliationId, r.id));
+    }
     await db.delete(schema.reconciliations).where(eq(schema.reconciliations.branchId, branchId));
     res.json({ success: true });
   } catch (err) {
@@ -430,6 +435,7 @@ api.delete('/reconciliations/:id', requireRole('ADMIN'), async (req, res) => {
     if (uid && uname) {
       logAction(uid, uname, 'DELETE RECONCILIATION', `Deleted reconciliation ${req.params.id}. Reason: ${reason}`);
     }
+    await db.delete(schema.reconciliationAttachments).where(eq(schema.reconciliationAttachments.reconciliationId, req.params.id));
     await db.delete(schema.reconciliations).where(eq(schema.reconciliations.id, req.params.id));
     res.json({ success: true });
   } catch (err) {
@@ -602,6 +608,8 @@ api.delete('/updates/:id', requireRole('ADMIN'), async (req, res) => {
   }
 });
 
+registerAttachmentRoutes(api);
+
 api.use((req, res) => {
   res.status(404).json({ error: 'API Endpoint Not Found' });
 });
@@ -661,6 +669,7 @@ async function startServer() {
     console.log(`Server running on http://localhost:${PORT}`);
     
     try {
+      await ensureAttachmentsTable();
       await migratePasswords();
     } catch (e) {
       console.log('Password migration error', e);

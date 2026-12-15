@@ -8,6 +8,8 @@ import { format } from 'date-fns';
 import { X } from 'lucide-react';
 import clsx from 'clsx';
 import jsPDF from 'jspdf';
+import { ReconAttachments } from './ReconAttachments';
+import { createPortal } from 'react-dom';
 import autoTable from 'jspdf-autotable';
 import { Download, Trash2, ShieldCheck } from 'lucide-react';
 import { AmendmentStagePills, isAmendmentStatus } from './AmendmentStagePills';
@@ -437,7 +439,8 @@ export function ReconModal({ recon, onClose }: { recon: any, onClose: () => void
     .filter(({ tv }: any) => tvResult === 'ALL' || (tvResult === 'SHORT' ? (tv.variance || 0) < 0 : tvResult === 'OVER' ? (tv.variance || 0) > 0 : (tv.variance || 0) === 0));
   const tvView = paginate<any>(tvEntries, tvPage, TILL_PAGE_SIZE);
   const showTvControls = derivedTillVariances.length > 3;
-  return (
+  // Portalled to <body>: inside <main> the overlay would be stacked underneath the sidebar.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-sm overflow-hidden">
   <div className="bg-[#0a192f] border border-[#1e345e] rounded-2xl w-full max-w-5xl max-h-full shadow-2xl overflow-y-auto flex flex-col relative">
     <div className="absolute top-6 right-6 flex items-center gap-3 z-20">
@@ -499,8 +502,10 @@ export function ReconModal({ recon, onClose }: { recon: any, onClose: () => void
             </div>
           </div>
         </div>
-        
-        
+        <div className="px-6 pb-6 bg-[#061121] empty:hidden">
+          <ReconAttachments reconciliationId={localRecon.id} />
+        </div>
+
         {derivedTillVariances.length > 0 && (
           <div className="px-6 pb-6 bg-[#061121]">
             <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 border-b border-[#1e345e] pb-2">Till Variances</h4>
@@ -690,6 +695,7 @@ export function ReconModal({ recon, onClose }: { recon: any, onClose: () => void
         </div>
       </div>
     )}
-  </div>
+  </div>,
+    document.body
   );
 }

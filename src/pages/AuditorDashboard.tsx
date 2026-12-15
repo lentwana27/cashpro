@@ -14,6 +14,8 @@ import { ReconModal } from '../components/ReconModal';
 import { AmendmentStagePills, isAmendmentStatus } from '../components/AmendmentStagePills';
 import { AmendmentRequestsTable } from '../components/AmendmentRequestsTable';
 import { MyDailyVariances } from '../components/MyDailyVariances';
+import { ReconAttachments } from '../components/ReconAttachments';
+import { createPortal } from 'react-dom';
 
 export function AuditorDashboard() {
   const [reconciliations, setReconciliations] = useState<DailyReconciliation[]>([]);
@@ -491,7 +493,8 @@ function InputSalesModal({ currentUser, reconciliation, rates, onClose, onUpdate
     }
   };
 
-  return (
+  // Portalled to <body>: inside <main> the overlay would be stacked underneath the sidebar.
+  return createPortal(
     <motion.div
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
@@ -574,6 +577,8 @@ function InputSalesModal({ currentUser, reconciliation, rates, onClose, onUpdate
           <button type="button" onClick={addItem} className="text-emerald-400 text-sm font-bold mt-2 hover:underline">
             + Add Line Item
           </button>
+
+          <ReconAttachments reconciliationId={reconciliation.id} canEdit />
         </div>
 
         <div className="p-4 border-t border-[#1e345e] bg-[#112240] flex justify-end gap-3 items-center">
@@ -611,6 +616,7 @@ function InputSalesModal({ currentUser, reconciliation, rates, onClose, onUpdate
 
 </div>
       </motion.div>
-    </motion.div>
+    </motion.div>,
+    document.body
   );
 };
