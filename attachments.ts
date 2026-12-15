@@ -75,9 +75,9 @@ export function registerAttachmentRoutes(api: Router) {
     return recon;
   };
 
-  // Adding and removing is part of inputting sales: Auditor (or Admin), and only until sales are locked.
+  // Adding and removing is part of inputting sales: the roles with that window (and Admin), and only until sales are locked.
   const mayChange = (req: any, res: any, recon: any) => {
-    if (!['AUDITOR', 'ADMIN'].includes(req.authUser.role)) {
+    if (!['AUDITOR', 'ACCOUNTANT', 'HEAD_ACCOUNTANT', 'ADMIN'].includes(req.authUser.role)) {
       res.status(403).json({ error: 'Insufficient permissions' });
       return false;
     }
